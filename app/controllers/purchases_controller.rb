@@ -280,7 +280,8 @@ class PurchasesController < ApplicationController
 
   def refund
     authorize [:audience, Purchase]
-    process_refund(seller: current_seller, user: logged_in_user, purchase_external_id: params[:id], amount: params[:amount], impersonating: impersonating?)
+    process_refund(seller: current_seller, user: logged_in_user, purchase_external_id: params[:id], amount: params[:amount],
+                   impersonating: impersonating?, upgrade_payment_ids: params[:upgrade_payment_ids])
   end
 
   def revoke_access

@@ -11,10 +11,12 @@ class VersionUpgrade < ApplicationRecord
   validate :release_after_refund, if: :will_save_change_to_released_at?
   attr_readonly :source_purchase_id, :purchase_id, :source_variant_id, :target_variant_id, :credit_cents
 
+  scope :paid, -> { where(purchase_id: Purchase.unscoped.paid.select(:id)) }
+
   # Only credit-funded purchases are linked. A cheaper standalone sale starts a new history.
   def self.payments_for(buyer:, purchase:)
     return [] unless buyer&.persisted? && purchase.persisted? && purchase.purchaser_id == buyer.id
-    return [] if exists?(active_source_id: purchase.id)
+    return [] if credit_in_use?(purchase.id)
 
     payments = []
     current = purchase
@@ -41,6 +43,45 @@ class VersionUpgrade < ApplicationRecord
     buyer.purchases.for_library.exists?(payment.id)
   end
   private_class_method :eligible_payment?
+
+  # A refund can fail after the processor reported success. Never spend its source twice.
+  def self.credit_in_use?(source_id)
+    where(released_at: nil).or(paid).exists?(source_purchase_id: source_id)
+  end
+
+  def self.refund_payments!(purchase:, payment_ids:, refunding_user_id:, amount:)
+    history = payments_for(buyer: purchase.purchaser, purchase:).reverse
+    selected = payment_ids.is_a?(Array) ? history.take(payment_ids.size) : []
+    unless history.size > 1 && amount.blank? && selected.any? && selected.map(&:external_id) == payment_ids &&
+           selected.none?(&:paypal_refund_expired?)
+      purchase.errors.add(:base, "Review the latest upgrade payments before refunding.")
+      return false
+    end
+
+    # Commit each refund independently. A later failure cannot undo money already returned.
+    selected.each_with_index do |payment, index|
+      unless payment.refund!(refunding_user_id:)
+        if index.positive?
+          purchase.errors.add(:base, "#{index} #{'payment'.pluralize(index)} refunded. #{payment.errors.full_messages.to_sentence}")
+        end
+        return false
+      end
+      if payment.refunds.effective.where.not(status: Refund::SETTLED_STATUSES).exists? || !payment.stripe_refunded?
+        purchase.errors.add(:base, "Refund pending. No earlier payments were refunded.")
+        return false
+      end
+    end
+    true
+  end
+
+  def self.release_refunded_payment(purchase_id)
+    upgrade = find_by(purchase_id:, released_at: nil)
+    return unless upgrade && upgrade.purchase.stripe_refunded?
+    return if exists?(active_source_id: purchase_id)
+    return if upgrade.purchase.refunds.effective.where.not(status: Refund::SETTLED_STATUSES).exists?
+
+    upgrade.update!(released_at: Time.current)
+  end
 
   def self.credit_for(payments)
     payments.sum { |payment| payment.displayed_price_cents.to_i - payment.tip&.value_cents.to_i }

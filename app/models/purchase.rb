@@ -458,6 +458,9 @@ class Purchase < ApplicationRecord
     purchase.stripe_refunded_previously_changed?
   }
 
+  after_update if: -> { is_paid_version_upgrade? && saved_change_to_stripe_refunded? && stripe_refunded? } do
+    VersionUpgrade.release_refunded_payment(id)
+  end
   before_save :schedule_product_search_refresh_after_refund
 
   after_commit :enqueue_record_order_charge_outcome, if: -> (purchase) {
@@ -1012,7 +1015,10 @@ class Purchase < ApplicationRecord
   scope :for_library, -> { granting_access.not_is_gift_sender_purchase }
   # The rows the buyer's library can actually render. LibraryPresenter loads exactly this set, so
   # anything excluded here has no card there and cannot stand in for a bundle it belongs to.
-  scope :visible_in_library, -> { for_library.not_rental_expired.not_is_deleted_by_buyer }
+  scope :visible_in_library, lambda {
+    # Keep the previous card until checkout succeeds. A refund reveals it without undoing manual revocations.
+    for_library.not_rental_expired.not_is_deleted_by_buyer.where.not(id: VersionUpgrade.paid.select(:source_purchase_id))
+  }
   scope :for_sales_api, -> {
     all_success_states_except_preorder_auth_and_gift.exclude_not_charged_except_free_trial
   }

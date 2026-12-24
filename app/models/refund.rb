@@ -2,6 +2,7 @@
 
 class Refund < ApplicationRecord
   FRAUD = "fraud"
+  SETTLED_STATUSES = %w[succeeded completed].freeze
 
   # Stripe refund statuses that mean the buyer did NOT receive the money and never
   # will through this refund. "failed" is a refund the buyer's bank returned after
@@ -25,6 +26,9 @@ class Refund < ApplicationRecord
   before_validation :assign_product, on: :create
   before_validation :assign_seller, on: :create
   before_save :sync_fee_retention_recoverable
+  after_update if: -> { saved_change_to_status? && SETTLED_STATUSES.include?(status.to_s.downcase) } do
+    VersionUpgrade.release_refunded_payment(purchase_id)
+  end
   validates_uniqueness_of :processor_refund_id, scope: :link_id, allow_blank: true
 
   # Refund selection for the tax report jobs' refund leg: refunds that get reported as their
