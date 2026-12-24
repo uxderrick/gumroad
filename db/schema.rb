@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2027_01_05_000001) do
+ActiveRecord::Schema[7.1].define(version: 2027_01_05_000002) do
   create_table "active_storage_attachments", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.string "name", limit: 191, null: false
     t.string "record_type", limit: 191, null: false
@@ -3646,6 +3646,21 @@ create_table "ping_deliveries", charset: "utf8mb4", collation: "utf8mb4_unicode_
     t.string "title"
     t.integer "flags", default: 0, null: false
     t.index ["link_id"], name: "index_variant_categories_on_link_id"
+  end
+
+  create_table "version_upgrades", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
+    t.bigint "source_purchase_id", null: false
+    t.bigint "purchase_id", null: false
+    t.integer "source_variant_id", null: false
+    t.integer "target_variant_id", null: false
+    t.integer "credit_cents", null: false
+    t.datetime "released_at"
+    t.virtual "active_source_id", type: :bigint, as: "if((`released_at` is null),`source_purchase_id`,NULL)"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["active_source_id"], name: "index_version_upgrades_on_active_source_id", unique: true
+    t.index ["purchase_id"], name: "index_version_upgrades_on_purchase_id", unique: true
+    t.index ["source_purchase_id"], name: "index_version_upgrades_on_source_purchase_id"
   end
 
   create_table "versions", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
