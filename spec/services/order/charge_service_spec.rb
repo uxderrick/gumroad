@@ -185,6 +185,126 @@ describe Order::ChargeService, :vcr do
       }
     end
 
+    context "paid version upgrades" do
+      let(:buyer) { create(:user) }
+      let(:product) { create(:product, user: seller_1, price_cents: 800, paid_version_upgrades: true) }
+      let(:category) { create(:variant_category, link: product, title: "Version") }
+      let(:essential) { create(:variant, variant_category: category, name: "Essential") }
+      let(:professional) { create(:variant, variant_category: category, name: "Professional", price_difference_cents: 700) }
+      let(:paid) { 800 }
+      let(:source) { create(:purchase, link: product, purchaser: buyer, price_cents: paid, variant_attributes: [essential]) }
+      let(:line) do
+        { uid: "upgrade", permalink: product.unique_permalink, upgrade_from: source.external_id,
+          variants: [professional.external_id], perceived_price_cents: 1500 - paid, quantity: 1 }
+      end
+      let(:params) { common_order_params_without_payment.merge(email: buyer.email, line_items: [line]) }
+
+      def checkout
+        order, responses = Order::CreateService.new(params: params.deep_dup, buyer:).perform
+        expect(responses).to be_empty
+        order
+      end
+
+      def expect_rejection(user = buyer)
+        order, responses = Order::CreateService.new(params: params.deep_dup, buyer: user).perform
+        expect(order.purchases).to be_empty
+        expect(responses.fetch("upgrade")).to include(success: false)
+      end
+
+      [800, 500].each do |amount|
+        context "with a #{amount} cent payment" do
+          let(:paid) { amount }
+
+          it "charges the balance once and preserves the original payment" do
+            allow(CardParamsHelper).to receive(:build_chargeable).and_return(chargeable_for_buyer_presentment)
+            expect(ChargeProcessor).to receive(:create_payment_intent_or_charge!).once do |account, _, cents, fee, *|
+              expect(cents).to eq(1500 - paid)
+              stripe_charge_intent_for_buyer_presentment(merchant_account: account, canonical_total_cents: cents,
+                                                         presentment_total_cents: cents, gumroad_amount_cents: fee).tap do
+                allow(StripeChargeProcessor.new).to receive(:holder_of_funds).and_return(HolderOfFunds::GUMROAD)
+              end
+            end
+            order = checkout
+            expect_rejection
+            described_class.new(order:, params:).perform
+            purchase = order.reload.purchases.successful.sole
+            expect(purchase.displayed_price_cents).to eq(1500 - paid)
+            expect(VersionUpgrade.payments_for(buyer:, purchase:)).to eq([source, purchase])
+            expect(source.reload.displayed_price_cents).to eq(paid)
+            expect_rejection
+          end
+        end
+      end
+
+      it "makes the credit available again after a declined payment" do
+        allow(CardParamsHelper).to receive(:build_chargeable).and_return(chargeable_for_buyer_presentment)
+        expect(ChargeProcessor).to receive(:create_payment_intent_or_charge!).once
+          .and_raise(ChargeProcessorCardError.new("card_declined", "Your card was declined."))
+        order = checkout
+        described_class.new(order:, params:).perform
+        expect(order.reload.purchases.sole).to be_failed
+        expect(checkout.purchases.sole.total_transaction_cents).to eq(700)
+      end
+
+      it "leaves a normal full-price checkout unchanged" do
+        line.delete(:upgrade_from)
+        line[:perceived_price_cents] = 1500
+        expect(checkout.purchases.sole).to have_attributes(displayed_price_cents: 1500, is_paid_version_upgrade: false)
+        expect(VersionUpgrade.count).to eq(0)
+      end
+
+      it "rejects guests, other accounts and disabled products" do
+        expect_rejection(nil)
+        other = create(:user)
+        params[:email] = other.email
+        expect_rejection(other)
+        expect_rejection
+        params[:email] = buyer.email
+        product.update!(paid_version_upgrades: false)
+        expect_rejection
+      end
+
+      it "refuses a different product, a downgrade or a refunded source" do
+        line[:permalink] = product_1.unique_permalink
+        expect_rejection
+        line[:permalink] = product.unique_permalink
+        line[:variants] = [essential.external_id]
+        expect_rejection
+        line[:variants] = [professional.external_id]
+        source.update!(stripe_refunded: true)
+        expect_rejection
+      end
+
+      it "rejects stale prices, gifts, extra units and mixed carts before charging" do
+        line[:perceived_price_cents] = 699
+        expect_rejection
+        line[:perceived_price_cents] = 700
+        params[:is_gift] = true
+        expect_rejection
+        params.delete(:is_gift)
+        line[:quantity] = 2
+        expect_rejection
+        line[:quantity] = 1
+        params[:line_items] << line.merge(uid: "other")
+        expect_rejection
+        expect(VersionUpgrade.count).to eq(0)
+      end
+
+      it "applies a cheaper offer independently and never stacks it with credit" do
+        create(:percentage_offer_code, products: [product], amount_percentage: 60, code: "sale")
+        line.merge!(discount_code: "sale", perceived_price_cents: 600)
+        expect(checkout.purchases.sole.displayed_price_cents).to eq(600)
+        expect(VersionUpgrade.count).to eq(0)
+        expect(VersionUpgradeQuoteService.new(buyer:, purchase: source).perform.sole.credit_cents).to eq(800)
+      end
+
+      it "uses credit alone when FLASH30 saves less" do
+        create(:percentage_offer_code, products: [product], amount_percentage: 30, code: "FLASH30")
+        line.merge!(discount_code: "FLASH30", price_range: "1.00")
+        expect(checkout.purchases.sole).to have_attributes(displayed_price_cents: 700, offer_code: nil)
+      end
+    end
+
     it "charges all purchases in the order with the payment method provided in params" do
       create(:merchant_account, user: seller_1, charge_processor_merchant_id: create_verified_stripe_account(country: "US").id)
 

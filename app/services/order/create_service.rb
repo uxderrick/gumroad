@@ -31,7 +31,6 @@ class Order::CreateService
   end
 
   def perform
-    common_params = params.except(:line_items)
     line_items = params.fetch(:line_items, []).map do |line_item|
       line_item[:quantity].present? ? line_item : line_item.merge(quantity: 1)
     end
@@ -49,6 +48,13 @@ class Order::CreateService
       return Order.new(purchaser: buyer), invalid_responses, []
     end
 
+    return create_upgrade_order(line_items) if line_items.any? { _1.key?(:upgrade_from) }
+
+    create_order(line_items)
+  end
+
+  def create_order(line_items, upgrade_quote: nil)
+    common_params = params.except(:line_items)
     discount_allocations = compute_discount_allocations(line_items)
 
     offer_codes = {}
@@ -139,6 +145,8 @@ class Order::CreateService
           buyer_currency_quote_line_index: line_item_index,
           direct_listed_currency_rate: direct_listed_currency_rate_hint(product)
         )
+
+        purchase_params[:purchase].merge!(version_upgrade_quote: upgrade_quote, is_paid_version_upgrade: true) if upgrade_quote
 
         # Card params are excluded from build_purchase_params (charging is handled by
         # Charge::CreateService), but RestartAtCheckoutService needs them for UpdaterService
@@ -274,7 +282,46 @@ class Order::CreateService
     return order, purchase_responses, offer_codes
   end
 
+  private :create_order
+
   private
+    def create_upgrade_order(items)
+      rejected = -> do
+        errors = items.pluck(:uid).index_with { error_response("This upgrade is unavailable. Please refresh and try again.") }
+        [Order.new(purchaser: buyer), errors, []]
+      end
+      return rejected.call unless items.one? && buyer && buyer.email.present? && buyer.email.casecmp?(params[:email].to_s)
+
+      item = items.first
+      return rejected.call unless item[:upgrade_from].is_a?(String) && item[:upgrade_from].present? && item[:quantity].to_s == "1" && item[:variants]&.size == 1
+      return rejected.call if params[:is_gift] || item[:accepted_offer].present? || item[:tip_cents].to_s.to_i != 0 ||
+                              item[:is_preorder] || item[:pay_in_installments] || item[:is_rental] || item[:is_purchasing_power_parity_discounted]
+
+      source = buyer.purchases.find_by_external_id(item[:upgrade_from])
+      return rejected.call unless source
+
+      # Reserve before either payment path runs. A pending confirmation still owns the credit.
+      source.with_lock do
+        product = source.link
+        next rejected.call unless product.paid_version_upgrades? && product.unique_permalink == item[:permalink] && product.user != buyer
+
+        quotes = VersionUpgradeQuoteService.new(buyer:, purchase: source, code: item[:discount_code]).perform
+        quote = quotes.find { _1.variant.external_id == item[:variants].first }
+        next rejected.call unless quote && quote.price_cents.to_s == item[:perceived_price_cents].to_s
+
+        line = item.except(:upgrade_from, :price_range).merge(discount_code: quote.code)
+        next create_order([line]) if quote.credit_cents.zero?
+
+        result = create_order([line], upgrade_quote: quote)
+        purchase = result.first.purchases.first
+        if purchase&.in_progress?
+          VersionUpgrade.create!(purchase:, source_purchase: source, source_variant: source.variant_attributes.sole,
+                                 target_variant: quote.variant, credit_cents: quote.credit_cents)
+        end
+        result
+      end
+    end
+
     def compute_discount_allocations(line_items)
       links_by_permalink = Link.where(unique_permalink: line_items.map { _1[:permalink] }).index_by(&:unique_permalink)
       grouped_items = line_items

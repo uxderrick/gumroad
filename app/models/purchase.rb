@@ -300,6 +300,9 @@ class Purchase < ApplicationRecord
     after_transition any => :failed, :do => :flag_seller_based_on_recent_failures!, if: lambda { |purchase| purchase.price_cents.nonzero? }
     after_transition any => :failed, :do => :ban_buyer_on_fraud_related_error_code!
     after_transition any => :failed, :do => :suspend_buyer_on_fraudulent_card_decline!
+    after_transition any => :failed, if: :is_paid_version_upgrade? do |purchase|
+      VersionUpgrade.where(purchase_id: purchase.id).delete_all
+    end
     after_transition any => :failed, :do => :send_failure_email
     # Several failure paths (client-confirm webhooks, the stuck-purchase sync) call mark_failed!
     # directly instead of going through Purchase::MarkFailedService.
@@ -697,12 +700,14 @@ class Purchase < ApplicationRecord
             # restart, not carried over from the previous plan. A limited-duration code counts its billing
             # cycles from this purchase (see Subscription#discount_applies_to_next_charge?).
             37 => :is_discount_duration_start,
+            38 => :is_paid_version_upgrade,
             :column => "flags",
             :flag_query_mode => :bit_operator,
             check_for_column: false
 
   attr_reader :attached_bundle_members
 
+  attr_accessor :version_upgrade_quote
   attr_accessor :wallet_payment, :tax_location_check_deferred, :chargeable, :card_data_handling_error, :save_card, :price_range, :friend_actions,
                 :discount_code, :purchaser_plugins, :is_automatic_charge, :sales_tax_country_code_election, :business_vat_id,
                 :save_shipping_address, :flow_of_funds, :prorated_discount_price_cents,
@@ -2057,6 +2062,7 @@ class Purchase < ApplicationRecord
   #
   # Returns the minimum amount in the product's currency.
   def minimum_paid_price_cents
+    return version_upgrade_quote.price_cents if version_upgrade_quote
     return 0 if is_gift_receiver_purchase
     return perceived_price_cents if perceived_price_cents.present? && is_applying_plan_change
     # The balance is fixed by the deposit the buyer already paid, so a later change to the
