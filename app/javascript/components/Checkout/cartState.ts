@@ -201,8 +201,10 @@ export const ACCEPTED_OFFER_UNAVAILABLE_ERROR_CODE = "accepted_offer_unavailable
 // the accepted offer, so keep it from the cart item: dropping it charges list price after a reload. Only the
 // server knows whether the offer still applies, so drop it once a refusal says it doesn't.
 export const cartItemsForRetry = (lines: { item: CartItem; result: LineItemResult | undefined }[]): CartItem[] =>
-  lines.flatMap(({ item, result }) => {
+  lines.flatMap<CartItem>(({ item, result }) => {
     if (!result || result.success) return [];
+    // The retry response describes a regular purchase at list price, without the upgrade credit.
+    if (item.upgrade) return [item];
     const updated = result.updated_product;
     const offerRefused = "error_code" in result && result.error_code === ACCEPTED_OFFER_UNAVAILABLE_ERROR_CODE;
     return {
@@ -318,6 +320,7 @@ const getDiscountedPriceForItem = (
 };
 
 export function getDiscountedPrice(cart: CartState, item: CartItem, sourceItem: CartItem = item): DiscountedPrice {
+  if (item.upgrade) return { price: item.price, discount: null };
   const candidates = getDiscountCandidates(cart, item, sourceItem);
 
   const remainingOncePerCartDiscounts = new Map<string, number>();

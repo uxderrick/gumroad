@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Discount } from "$app/parsers/checkout";
 
+import { withUpdatedCartItems } from "$app/components/Checkout/buyerCurrencyQuoteRecovery";
 import { cartItemsForRetry, getDiscountedPrice, hasFreeTrial } from "$app/components/Checkout/cartState";
 import type { CartItem, CartState, Product } from "$app/components/Checkout/cartState";
 
@@ -672,6 +673,30 @@ describe("cartItemsForRetry", () => {
     card_country: null,
     ip_country: null,
     updated_product: null,
+  });
+
+  it("keeps the upgrade balance on payment and currency retries", () => {
+    const upgrade = {
+      ...item,
+      price: 700,
+      quantity: 1,
+      upgrade: { from: "purchase", version: "Essential", credit: "$8", code: null },
+    };
+    const result = { ...refused(), updated_product: { ...item, price: 1500, accepted_offer: null } };
+    const cart = { items: [upgrade], discountCodes: [] };
+    expect(cartItemsForRetry([{ item: upgrade, result }])).toEqual([upgrade]);
+    expect(withUpdatedCartItems(cart, { "product ": result })).toBe(cart);
+  });
+
+  it("never stacks a recovered discount on a locked upgrade price", () => {
+    const cart = cartWith({ type: "percent", percents: 30, ...discountConditions });
+    const upgrade = {
+      ...item,
+      price: 1750,
+      quantity: 1,
+      upgrade: { from: "purchase", version: "Essential", credit: "$0", code: "SAVE" },
+    };
+    expect(getDiscountedPrice({ ...cart, items: [upgrade] }, upgrade)).toEqual({ price: 1750, discount: null });
   });
 
   it("keeps the accepted offer when the line that triggered it is retried too", () => {

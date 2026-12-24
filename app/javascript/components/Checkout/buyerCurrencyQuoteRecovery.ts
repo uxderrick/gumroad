@@ -124,7 +124,7 @@ export const withUpdatedCartItems = (cart: CartState, lineItems: CartPurchaseRes
   let changed = false;
   const items = cart.items.map((item) => {
     const line = lineItems[cartItemUid(item)];
-    if (line?.success !== false || !line.updated_product) return item;
+    if (item.upgrade || line?.success !== false || !line.updated_product) return item;
     const nextProduct = line.updated_product.product;
     const nextPrice = line.updated_product.price;
     if (nextPrice === item.price && nextProduct.price_cents === item.product.price_cents) return item;

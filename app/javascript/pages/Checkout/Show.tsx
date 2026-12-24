@@ -781,7 +781,7 @@ const CheckoutIndexPage = () => {
       ) {
         showAlert(BUYER_CURRENCY_QUOTE_REFRESH_MESSAGE, "warning");
         dispatch({ type: "cancel" });
-        const refreshedCart = withRefreshedOfferCodes(getLatestCart(), result.offerCodes);
+        const refreshedCart = isUpgrade ? getLatestCart() : withRefreshedOfferCodes(getLatestCart(), result.offerCodes);
         cartForm.setData({ cart: refreshedCart });
         recoverFromInvalidBuyerCurrencyQuote(result.lineItems, refreshedCart);
         return;
@@ -878,10 +878,12 @@ const CheckoutIndexPage = () => {
         cart: {
           ...prev.cart,
           items: failedItems,
-          discountCodes: result.offerCodes.map((discountCode) => ({
-            ...discountCode,
-            fromUrl: prev.cart.discountCodes.find(({ code }) => code === discountCode.code)?.fromUrl ?? false,
-          })),
+          discountCodes: isUpgrade
+            ? []
+            : result.offerCodes.map((discountCode) => ({
+                ...discountCode,
+                fromUrl: prev.cart.discountCodes.find(({ code }) => code === discountCode.code)?.fromUrl ?? false,
+              })),
           rejectPppDiscount: false,
         },
       }));
@@ -933,7 +935,7 @@ const CheckoutIndexPage = () => {
                   prev.cart.items.map((item) => ({ item, result: retryable.lineItems[getCartItemUid(item)] })),
                 )
               : [],
-            ...(retryable
+            ...(retryable && !isUpgrade
               ? {
                   discountCodes: retryable.offerCodes.map((discountCode) => ({
                     ...discountCode,
