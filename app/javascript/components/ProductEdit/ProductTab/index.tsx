@@ -31,6 +31,7 @@ import { EmptyVersionsNotice } from "$app/components/ProductEdit/ProductTab/Empt
 import { FreeTrialSelector } from "$app/components/ProductEdit/ProductTab/FreeTrialSelector";
 import { GoogleCalendarIntegrationEditor } from "$app/components/ProductEdit/ProductTab/GoogleCalendarIntegrationEditor";
 import { MaxPurchaseCountToggle } from "$app/components/ProductEdit/ProductTab/MaxPurchaseCountToggle";
+import { PaidUpgrades } from "$app/components/ProductEdit/ProductTab/PaidUpgrades";
 import { PriceCheckerCard } from "$app/components/ProductEdit/ProductTab/PriceChecker";
 import { PriceEditor } from "$app/components/ProductEdit/ProductTab/PriceEditor";
 import { ShippingDestinationsEditor } from "$app/components/ProductEdit/ProductTab/ShippingDestinationsEditor";
@@ -403,6 +404,7 @@ export const ProductTab = () => {
                         versions={product.variants}
                         onChange={(variants) => updateProduct({ variants })}
                       />
+                      <PaidUpgrades />
                       <EmptyVersionsNotice />
                     </section>
                   )}

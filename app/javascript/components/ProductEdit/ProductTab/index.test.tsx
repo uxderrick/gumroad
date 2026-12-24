@@ -263,6 +263,31 @@ const renderProductTab = (
     </DomainSettingsProvider>,
   );
 
+describe("paid version upgrades", () => {
+  it("offers an opt-in when version prices differ", () => {
+    const update = vi.fn();
+    const variants = [0, 700].map((price, index) => ({
+      id: String(index),
+      name: String(index),
+      description: "",
+      max_purchase_count: null,
+      integrations: { discord: false, circle: false, google_calendar: false },
+      rich_content: [],
+      price_difference_cents: price,
+    }));
+    renderProductTab({ ...baseProduct, native_type: "digital", variants }, seller, update);
+    const toggle = screen.getByRole("switch", { name: "Allow paid upgrades" });
+    expect(toggle).not.toHaveProperty("checked", true);
+    fireEvent.click(toggle);
+    expect(update).toHaveBeenCalledWith({ paid_version_upgrades: true });
+  });
+
+  it("hides the setting without versions", () => {
+    renderProductTab(baseProduct);
+    expect(screen.queryByRole("switch", { name: "Allow paid upgrades" })).toBeNull();
+  });
+});
+
 describe("ProductTab naming fields", () => {
   it("says where the name, call to action and summary appear", () => {
     renderProductTab(baseProduct);
