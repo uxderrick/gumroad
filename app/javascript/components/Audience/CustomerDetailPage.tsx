@@ -54,6 +54,7 @@ import { asyncVoid } from "$app/utils/promise";
 import { RecurrenceId, recurrenceLabels } from "$app/utils/recurringPricing";
 import { assertResponseError, ResponseError } from "$app/utils/request";
 
+import { VersionUpgradeRefund } from "$app/components/Audience/VersionUpgradeRefund";
 import { Button, NavigationButton, buttonVariants } from "$app/components/Button";
 import { CopyToClipboard } from "$app/components/CopyToClipboard";
 import { useCurrentSeller } from "$app/components/CurrentSeller";
@@ -693,23 +694,36 @@ const CustomerDetailPage = ({
               </CardContent>
               <CardContent asChild>
                 <section>
-                  <RefundForm
-                    purchaseId={customer.id}
-                    currencyType={customer.price.currency_type}
-                    amountRefundable={customer.price.cents_refundable}
-                    showRefundFeeNotice={showRefundFeeNotice}
-                    paypalRefundExpired={customer.paypal_refund_expired}
-                    modalTitle="Purchase refund"
-                    modalText="Would you like to confirm this purchase refund?"
-                    onChange={(amountRefundable) =>
-                      updateCustomer({
-                        price: { ...customer.price, cents_refundable: amountRefundable },
-                        refunded: amountRefundable === 0,
-                        partially_refunded: amountRefundable > 0 && amountRefundable < customer.price.cents_refundable,
-                      })
-                    }
-                    className="grow basis-0"
-                  />
+                  {customer.upgrade_payments ? (
+                    <VersionUpgradeRefund
+                      key={customer.id}
+                      payments={customer.upgrade_payments}
+                      product={customer.product.name}
+                      showRefundFeeNotice={showRefundFeeNotice}
+                      onRefund={() =>
+                        updateCustomer({ refunded: true, price: { ...customer.price, cents_refundable: 0 } })
+                      }
+                    />
+                  ) : (
+                    <RefundForm
+                      purchaseId={customer.id}
+                      currencyType={customer.price.currency_type}
+                      amountRefundable={customer.price.cents_refundable}
+                      showRefundFeeNotice={showRefundFeeNotice}
+                      paypalRefundExpired={customer.paypal_refund_expired}
+                      modalTitle="Purchase refund"
+                      modalText="Would you like to confirm this purchase refund?"
+                      onChange={(amountRefundable) =>
+                        updateCustomer({
+                          price: { ...customer.price, cents_refundable: amountRefundable },
+                          refunded: amountRefundable === 0,
+                          partially_refunded:
+                            amountRefundable > 0 && amountRefundable < customer.price.cents_refundable,
+                        })
+                      }
+                      className="grow basis-0"
+                    />
+                  )}
                 </section>
               </CardContent>
             </section>

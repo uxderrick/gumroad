@@ -23,6 +23,26 @@ class CustomerPresenter
     end
   end
 
+  def upgrade_refund_details
+    return {} if purchase.stripe_refunded?
+    return { upgrade_payments: [] } if VersionUpgrade.credit_in_use?(purchase.id)
+    return {} unless purchase.is_paid_version_upgrade?
+
+    history = VersionUpgrade.payments_for(buyer: purchase.purchaser, purchase:)
+    totals = Hash.new(0)
+    payments = history.reverse.map do |payment|
+      cents = payment.buyer_presentment_total_cents || payment.gross_amount_refundable_cents
+      currency = payment.buyer_presentment_currency || Currency::USD
+      totals[currency] += cents
+      {
+        id: payment.external_id, version: payment.variant_attributes.sole.name,
+        cents:, currency:, refund_totals: totals.map { |code, amount| { currency: code, cents: amount } },
+        expired: payment.paypal_refund_expired?
+      }
+    end
+    { upgrade_payments: payments }
+  end
+
   def customer(pundit_user:)
     offer_code = purchase.original_offer_code
     variant = purchase.variant_attributes.first

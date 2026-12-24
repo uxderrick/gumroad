@@ -37,6 +37,26 @@ describe PurchasesController, type: :controller do
     end
   end
 
+  it "previews only the latest sale, newest payment first, even after opt-out" do
+    product.update!(paid_version_upgrades: false)
+    expect(CustomerPresenter.new(purchase: essential).upgrade_refund_details).to eq(upgrade_payments: [])
+    payments = CustomerPresenter.new(purchase: ultimate).upgrade_refund_details.fetch(:upgrade_payments)
+    expect(payments.pluck(:refund_totals)).to eq([1000, 1700, 2500].map { |cents| [{ currency: "usd", cents: }] })
+    expect(payments.pluck(:id, :version, :cents, :currency)).to eq([
+                                                                     [ultimate.external_id, "Ultimate", 1000, "usd"],
+                                                                     [professional.external_id, "Professional", 700, "usd"],
+                                                                     [essential.external_id, "Essential", 800, "usd"]
+                                                                   ])
+  end
+
+  it "keeps refund totals separate when the buyer paid in different currencies" do
+    create(:purchase_presentment, purchase: ultimate, presentment_currency: Currency::CAD, presentment_total_cents: 1350)
+    payments = CustomerPresenter.new(purchase: ultimate.reload).upgrade_refund_details.fetch(:upgrade_payments)
+
+    expect(payments.first[:refund_totals]).to eq([{ currency: "cad", cents: 1350 }])
+    expect(payments.last[:refund_totals]).to eq([{ currency: "cad", cents: 1350 }, { currency: "usd", cents: 1500 }])
+  end
+
   def refund(*payments)
     put :refund, params: { id: ultimate.external_id, upgrade_payment_ids: payments.map(&:external_id), format: :json }
     response.parsed_body.fetch("success")

@@ -54,6 +54,14 @@ export type Commission = {
 };
 
 export type Customer = {
+  upgrade_payments?: {
+    id: string;
+    version: string;
+    cents: number;
+    currency: CurrencyCode;
+    refund_totals: { currency: CurrencyCode; cents: number }[];
+    expired: boolean;
+  }[];
   id: string;
   email: string;
   giftee_email: string | null;
@@ -392,11 +400,12 @@ export const getCharges = (purchaseId: string, purchaseEmail: string) =>
     })
     .then((json) => cast<Charge[]>(json));
 
-export const refund = (purchaseId: string, amount: number) =>
+export const refund = (purchaseId: string, amount: number | string[]) =>
   request({
     method: "PUT",
     accept: "json",
-    url: Routes.refund_purchase_path(purchaseId, { amount }),
+    url: Routes.refund_purchase_path(purchaseId, typeof amount === "number" ? { amount } : {}),
+    ...(Array.isArray(amount) ? { data: { upgrade_payment_ids: amount } } : {}),
   })
     .then((response) => {
       if (!response.ok) throw new ResponseError();
