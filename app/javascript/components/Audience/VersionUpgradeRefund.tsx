@@ -1,7 +1,7 @@
 import * as React from "react";
 
 import { Customer, refund } from "$app/data/customers";
-import { CurrencyCode, formatPriceCentsWithCurrencySymbol } from "$app/utils/currency";
+import { formatPriceCentsWithCurrencySymbol } from "$app/utils/currency";
 import { ResponseError } from "$app/utils/request";
 
 import { Button } from "$app/components/Button";
@@ -13,13 +13,10 @@ import { Radio } from "$app/components/ui/Radio";
 
 type Payments = NonNullable<Customer["upgrade_payments"]>;
 
-const total = (payments: Payments) => {
-  const amounts = new Map<CurrencyCode, number>();
-  for (const { currency, cents } of payments) amounts.set(currency, (amounts.get(currency) ?? 0) + cents);
-  return Array.from(amounts, ([currency, cents]) =>
-    formatPriceCentsWithCurrencySymbol(currency, cents, { symbolFormat: "long" }),
-  ).join(" + ");
-};
+const formatAmount = ({ currency, cents }: Pick<Payments[number], "currency" | "cents">) =>
+  formatPriceCentsWithCurrencySymbol(currency, cents, { symbolFormat: "long" });
+
+const total = (payment: Payments[number]) => payment.refund_totals.map(formatAmount).join(" + ");
 
 export const VersionUpgradeRefund = ({
   payments,
@@ -37,6 +34,7 @@ export const VersionUpgradeRefund = ({
   const busy = mode === "busy";
   if (payments.length < 2) return <p>Open the latest completed upgrade to review refunds.</p>;
   const selected = payments.slice(0, count);
+  const lastPayment = selected.at(-1);
   const keepVersion = payments[count]?.version;
   const canRefund = selected.length > 0 && !selected.some((item) => item.expired);
   const submit = async () => {
@@ -73,7 +71,7 @@ export const VersionUpgradeRefund = ({
                 disabled={expired}
               />
               <span className="grow">{keep ? `Keep ${keep.version}` : "Nothing (remove access)"}</span>
-              <span>{expired ? "Refund expired" : total(returned)}</span>
+              <span>{expired ? "Refund expired" : total(payment)}</span>
             </Label>
           );
         })}
@@ -94,7 +92,7 @@ export const VersionUpgradeRefund = ({
               Cancel
             </Button>
             <Button color="danger" disabled={!canRefund || busy} onClick={() => void submit()}>
-              {busy ? "Refunding..." : `Refund ${total(selected)}`}
+              {busy ? "Refunding..." : `Refund ${lastPayment ? total(lastPayment) : ""}`}
             </Button>
           </>
         }
@@ -105,7 +103,7 @@ export const VersionUpgradeRefund = ({
           {selected.map((payment) => (
             <div key={payment.id} className="flex justify-between">
               <span>{payment.version}</span>
-              {total([payment])}
+              {formatAmount(payment)}
             </div>
           ))}
           {selected.length > 1 ? (

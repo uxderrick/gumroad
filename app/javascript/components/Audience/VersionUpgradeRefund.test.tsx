@@ -30,6 +30,7 @@ it.each([800, 500])("refunds only the two upgrades when keeping Essential (paid 
     version,
     cents: index === 0 ? 1000 : index === 1 ? 1500 - paid : paid,
     currency: "usd" as const,
+    refund_totals: [{ currency: "usd" as const, cents: index === 0 ? 1000 : index === 1 ? 2500 - paid : 2500 }],
     expired: false,
   }));
   const done = vi.fn();
@@ -56,8 +57,22 @@ it.each([800, 500])("refunds only the two upgrades when keeping Essential (paid 
 
 it("warns about access removal and blocks refunds that include an expired payment", () => {
   const payments = [
-    { id: "1", version: "Professional", cents: 700, currency: "usd" as const, expired: false },
-    { id: "2", version: "Essential", cents: 800, currency: "usd" as const, expired: false },
+    {
+      id: "1",
+      version: "Professional",
+      cents: 700,
+      currency: "usd" as const,
+      refund_totals: [{ currency: "usd" as const, cents: 700 }],
+      expired: false,
+    },
+    {
+      id: "2",
+      version: "Essential",
+      cents: 800,
+      currency: "usd" as const,
+      refund_totals: [{ currency: "usd" as const, cents: 1500 }],
+      expired: false,
+    },
   ];
   const props = { product: "Pack", showRefundFeeNotice: true, onRefund: vi.fn() };
   const { rerender } = render(<VersionUpgradeRefund payments={payments} {...props} />);

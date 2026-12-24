@@ -54,7 +54,14 @@ export type Commission = {
 };
 
 export type Customer = {
-  upgrade_payments?: { id: string; version: string; cents: number; currency: CurrencyCode; expired: boolean }[];
+  upgrade_payments?: {
+    id: string;
+    version: string;
+    cents: number;
+    currency: CurrencyCode;
+    refund_totals: { currency: CurrencyCode; cents: number }[];
+    expired: boolean;
+  }[];
   id: string;
   email: string;
   giftee_email: string | null;
