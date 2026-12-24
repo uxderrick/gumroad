@@ -6,9 +6,11 @@ class CheckoutController < ApplicationController
   CART_SHARE_URL_TTL = 7.days
 
   skip_before_action :set_analytics_meta_tags, only: :show
-  before_action :process_cart_id_param, only: [:show]
+  before_action :process_cart_id_param, only: [:show], unless: -> { params.key?(:upgrade_from) }
 
   def show
+    return render_upgrade if params.key?(:upgrade_from)
+
     render_checkout(CartPresenter.new(logged_in_user:, ip: request.remote_ip, browser_guid: cookies[:_gumroad_guid]))
   end
 
@@ -127,6 +129,35 @@ class CheckoutController < ApplicationController
   end
 
   private
+    def render_upgrade
+      source = logged_in_user&.purchases&.find_by_external_id(params[:upgrade_from]) if params[:upgrade_from].is_a?(String)
+      product = source&.link
+      if product&.paid_version_upgrades?
+        quote = VersionUpgradeQuoteService.new(buyer: logged_in_user, purchase: source).perform.find { _1.variant.external_id == params[:option] }
+      end
+      return redirect_to library_path, alert: "This upgrade is no longer available." unless quote
+
+      presenter = CheckoutPresenter.new(logged_in_user:, ip: request.remote_ip)
+      item = product.cart_item(option: quote.variant.external_id, quantity: 1)
+      line = presenter.checkout_product(product, item, {}, include_cross_sells: false)
+      credit = MoneyFormatter.format(quote.credit_cents, product.price_currency_type, no_cents_if_whole: true, symbol: true)
+      line.merge!(price: quote.price_cents, quantity: 1, referrer: "direct", url_parameters: {},
+                  upgrade: { from: source.external_id, code: quote.code, credit:, version: source.variant_attributes.sole.name })
+      line[:product].merge!(has_offer_codes: false, has_tipping_enabled: false, is_quantity_enabled: false,
+                            can_gift: false, ppp_details: nil, upsell: nil, installment_plan: nil)
+      line[:product][:options].each { _1[:upsell_offered_variant_id] = nil }
+
+      # Leave the saved cart intact even if the buyer abandons this one-off checkout.
+      render inertia: "Checkout/Show", props: {
+        cart: { email: logged_in_user.email, returnUrl: library_path, rejectPppDiscount: true, discountCodes: [], items: [line] },
+        checkout: presenter.checkout_props(params: {}, browser_guid: cookies[:_gumroad_guid]),
+        checkout_payment: presenter.checkout_payment_props(params: {}, arrival_props: { add_products: [line], clear_cart: true }),
+        stripe_fonts_css_source: SellerProfile.seller_fonts_css_source,
+        checkout_style: sole_seller_checkout_style([{ seller_id: product.user_id }]),
+        owned_in_cart: [], cart_share_url: nil, sold_out_arrival: nil,
+      }
+    end
+
     # Renders the page from the cart the caller resolved. The cart save hands in the cart it just
     # wrote instead of redirecting to `show`, because `show` finds the cart again by the
     # `_gumroad_guid` cookie: a guest checkout framed on a seller's site (the widget's overlay) is a

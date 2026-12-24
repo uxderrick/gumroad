@@ -96,6 +96,7 @@ export type DiscountCode = {
 };
 
 export type CartItem = {
+  upgrade?: { from: string; code: string | null; credit: string; version: string };
   product: Product;
   price: number;
   quantity: number;

@@ -220,10 +220,21 @@ class LibraryPresenter
             id: billing_only ? "subscription:#{purchase.subscription.external_id}" : purchase.external_id,
             is_archived: !billing_only && purchase.is_archived,
             download_url: billing_only ? nil : library_download_location(purchase, replacement_redirects),
+            **upgrade_choices(purchase),
             variants: purchase.variant_attributes&.map(&:name)&.join(", "),
           }.merge(subscriptions_only ? { subscription: subscription_details(purchase.subscription, label_facts[purchase.subscription_id]) } : {})
         }
       end
+    end
+
+    def upgrade_choices(purchase)
+      return {} unless purchase.link.paid_version_upgrades? && !purchase.is_archived
+
+      choices = VersionUpgradeQuoteService.new(buyer: logged_in_user, purchase:).perform.map do |quote|
+        price = MoneyFormatter.format(quote.price_cents, purchase.link.price_currency_type, no_cents_if_whole: true, symbol: true)
+        { name: quote.variant.name, price:, url: checkout_path(upgrade_from: purchase.external_id, option: quote.variant.external_id) }
+      end
+      { upgrades: choices }
     end
 
     # Archived and removed cards stay listed: those actions never stop billing. A subscription
