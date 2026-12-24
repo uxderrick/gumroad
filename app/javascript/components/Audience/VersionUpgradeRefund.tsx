@@ -29,14 +29,17 @@ export const VersionUpgradeRefund = ({
   showRefundFeeNotice: boolean;
   onRefund: () => void;
 }) => {
-  const [count, setCount] = React.useState<number | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const [count, setCount] = React.useState(0);
+  const [mode, setMode] = React.useState<"select" | "confirm" | "busy">("select");
+  const busy = mode === "busy";
   if (payments.length < 2) return <p>Open the latest completed upgrade to review refunds.</p>;
-  const selected = payments.slice(0, count ?? 0);
+  const selected = payments.slice(0, count);
+  const keepVersion = payments[count]?.version;
+  const canRefund = selected.length > 0 && !selected.some((item) => item.expired);
   const submit = async () => {
     const latest = selected[0];
-    if (!latest || busy) return;
-    setBusy(true);
+    if (!latest || !canRefund || mode !== "confirm") return;
+    setMode("busy");
     try {
       await refund(
         latest.id,
@@ -47,65 +50,66 @@ export const VersionUpgradeRefund = ({
     } catch (error) {
       showAlert(error instanceof ResponseError ? error.message : "Check the latest sale before trying again.", "error");
     } finally {
-      setBusy(false);
-      setCount(null);
+      setMode("select");
     }
   };
   return (
     <>
-      <Button onClick={() => setCount(0)}>Refund upgrade</Button>
+      <fieldset className="mb-4 grid gap-3" disabled={mode !== "select"}>
+        <legend className="mb-3 font-bold">What should the buyer keep?</legend>
+        {payments.map((payment, i) => {
+          const keep = payments[i + 1];
+          const returned = payments.slice(0, i + 1);
+          const expired = returned.some((item) => item.expired);
+          return (
+            <label key={payment.id} className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="refund-upgrade"
+                checked={count === i + 1}
+                onChange={() => setCount(i + 1)}
+                disabled={expired}
+              />
+              <span className="grow">{keep ? `Keep ${keep.version}` : "Nothing (remove access)"}</span>
+              <span>{expired ? "Refund expired" : total(returned)}</span>
+            </label>
+          );
+        })}
+      </fieldset>
+      <Button className="w-full" color="primary" disabled={!canRefund || busy} onClick={() => setMode("confirm")}>
+        Refund upgrade
+      </Button>
       <Modal
-        open={count !== null}
+        open={mode !== "select"}
+        allowClose={!busy}
         title={`Refund ${product}`}
         onClose={() => {
-          if (!busy) setCount(null);
+          if (!busy) setMode("select");
         }}
         footer={
           <>
-            <Button disabled={busy} onClick={() => setCount(null)}>
+            <Button disabled={busy} onClick={() => setMode("select")}>
               Cancel
             </Button>
-            <Button color="danger" disabled={!selected.length || busy} onClick={() => void submit()}>
-              {busy ? "Refunding..." : selected.length ? `Refund ${total(selected)}` : "Confirm refund"}
+            <Button color="danger" disabled={!canRefund || busy} onClick={() => void submit()}>
+              {busy ? "Refunding..." : `Refund ${total(selected)}`}
             </Button>
           </>
         }
       >
-        <fieldset className="grid gap-3" disabled={busy}>
-          <legend className="mb-3 font-bold">What should the buyer keep?</legend>
-          {payments.map((payment, i) => {
-            const keep = payments[i + 1];
-            const returned = payments.slice(0, i + 1);
-            const expired = returned.some((item) => item.expired);
-            return (
-              <label key={payment.id} className="flex items-center gap-2">
-                <input
-                  type="radio"
-                  name="refund-upgrade"
-                  checked={count === i + 1}
-                  onChange={() => setCount(i + 1)}
-                  disabled={expired}
-                />
-                <span className="grow">{keep ? `Keep ${keep.version}` : "Nothing (remove access)"}</span>
-                <span>{expired ? "Refund expired" : total(returned)}</span>
-              </label>
-            );
-          })}
-        </fieldset>
-        {selected.length ? (
-          <section className="mt-4 grid gap-2 border-t pt-4">
-            <strong>Payments to refund</strong>
-            {selected.map((payment) => (
-              <div key={payment.id} className="flex justify-between">
-                <span>{payment.version}</span>
-                {total([payment])}
-              </div>
-            ))}
-            {selected.length > 1 ? (
-              <small>Payments are refunded newest first. If one fails, earlier payments stop there.</small>
-            ) : null}
-          </section>
-        ) : null}
+        <p>{keepVersion ? `The buyer will keep ${keepVersion}.` : "The buyer will lose access to this product."}</p>
+        <section className="grid gap-2 border-t pt-4">
+          <strong>Payments to refund</strong>
+          {selected.map((payment) => (
+            <div key={payment.id} className="flex justify-between">
+              <span>{payment.version}</span>
+              {total([payment])}
+            </div>
+          ))}
+          {selected.length > 1 ? (
+            <small>Payments are refunded newest first. If one fails, earlier payments stop there.</small>
+          ) : null}
+        </section>
         {showRefundFeeNotice ? <p className="mt-3">Gumroad does not return fees on refunded payments.</p> : null}
       </Modal>
     </>
