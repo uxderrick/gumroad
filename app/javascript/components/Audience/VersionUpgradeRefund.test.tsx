@@ -35,6 +35,7 @@ it.each([800, 500])("refunds only the two upgrades when keeping Essential (paid 
   const done = vi.fn();
   render(<VersionUpgradeRefund payments={payments} product="Pack" showRefundFeeNotice={false} onRefund={done} />);
   const review = screen.getByRole("button", { name: "Refund upgrade" });
+  expect(screen.getByRole("group", { name: "What should the buyer keep?" })).toBeTruthy();
   expect(review).toHaveProperty("disabled", true);
   fireEvent.click(screen.getByText("Keep Professional"));
   expect(screen.queryByRole("dialog")).toBeNull();

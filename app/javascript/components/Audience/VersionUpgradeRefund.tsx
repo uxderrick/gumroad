@@ -7,6 +7,9 @@ import { ResponseError } from "$app/utils/request";
 import { Button } from "$app/components/Button";
 import { Modal } from "$app/components/Modal";
 import { showAlert } from "$app/components/server-components/Alert";
+import { Fieldset, FieldsetTitle } from "$app/components/ui/Fieldset";
+import { Label } from "$app/components/ui/Label";
+import { Radio } from "$app/components/ui/Radio";
 
 type Payments = NonNullable<Customer["upgrade_payments"]>;
 
@@ -55,16 +58,15 @@ export const VersionUpgradeRefund = ({
   };
   return (
     <>
-      <fieldset className="mb-4 grid gap-3" disabled={mode !== "select"}>
-        <legend className="mb-3 font-bold">What should the buyer keep?</legend>
+      <Fieldset className="mb-4 gap-3" disabled={mode !== "select"}>
+        <FieldsetTitle>What should the buyer keep?</FieldsetTitle>
         {payments.map((payment, i) => {
           const keep = payments[i + 1];
           const returned = payments.slice(0, i + 1);
           const expired = returned.some((item) => item.expired);
           return (
-            <label key={payment.id} className="flex items-center gap-2">
-              <input
-                type="radio"
+            <Label key={payment.id} className="items-center">
+              <Radio
                 name="refund-upgrade"
                 checked={count === i + 1}
                 onChange={() => setCount(i + 1)}
@@ -72,10 +74,10 @@ export const VersionUpgradeRefund = ({
               />
               <span className="grow">{keep ? `Keep ${keep.version}` : "Nothing (remove access)"}</span>
               <span>{expired ? "Refund expired" : total(returned)}</span>
-            </label>
+            </Label>
           );
         })}
-      </fieldset>
+      </Fieldset>
       <Button className="w-full" color="primary" disabled={!canRefund || busy} onClick={() => setMode("confirm")}>
         Refund upgrade
       </Button>
