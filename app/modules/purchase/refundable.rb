@@ -61,6 +61,25 @@ class Purchase
       @refund_refused = false
       @refund_refusal_code = nil
 
+      if !is_for_fraud && (is_paid_version_upgrade? || link.paid_version_upgrades? || VersionUpgrade.credit_in_use?(id))
+        # Serialize this payment with checkout's reservation of the same source.
+        return reload.with_lock do
+          if VersionUpgrade.credit_in_use?(id)
+            errors.add(:base, "Refund the latest upgrade first.")
+            next false
+          end
+          if is_paid_version_upgrade? && amount_cents.present?
+            errors.add(:base, "An upgrade must be refunded in full.")
+            next false
+          end
+          issue_payment_refund!(refunding_user_id, amount_cents:, is_for_fraud:, reason:, block_job_id:, paypal_request_id:)
+        end
+      end
+
+      issue_payment_refund!(refunding_user_id, amount_cents:, is_for_fraud:, reason:, block_job_id:, paypal_request_id:)
+    end
+
+    def issue_payment_refund!(refunding_user_id, amount_cents:, is_for_fraud:, reason:, block_job_id:, paypal_request_id:)
       if stripe_transaction_id.blank? || stripe_refunded || amount_refundable_cents <= 0
         # Returning nil (not false) is deliberate: callers like refund_for_fraud! use nil
         # to mean "nothing left to refund, skip cleanly". Still populate errors so UIs
@@ -242,6 +261,8 @@ class Purchase
         raise
       end
     end
+
+    private :issue_payment_refund!
 
     def build_refund(gross_refund_amount: nil, refunding_user_id:)
       if stripe_partially_refunded_was && stripe_refunded
