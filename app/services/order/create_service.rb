@@ -211,7 +211,7 @@ class Order::CreateService
       end
     end
 
-    if (cart = Cart.fetch_by(user: buyer, browser_guid: params[:browser_guid]))
+    if params.fetch(:line_items, []).none? { _1.key?(:upgrade_from) } && (cart = Cart.fetch_by(user: buyer, browser_guid: params[:browser_guid]))
       # The cart is emptied once the checkout got far enough that the buyer has something to show
       # for it, and kept otherwise so they can retry without rebuilding it by hand.
       #

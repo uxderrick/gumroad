@@ -64,13 +64,13 @@ class CheckoutPresenter
   # edit, so the configuration the browser holds always describes the cart the buyer is looking
   # at. Bundling it into checkout_props would either make it stale after a cart edit or force a
   # refresh to recompute every unrelated checkout prop (country lists, GeoIP, wishlists).
-  def checkout_payment_props(params:, cart: nil)
+  def checkout_payment_props(params:, cart: nil, arrival_props: nil)
     user = params[:username] && User.find_by_username(params[:username])
     # Mirrors what checkout_props seeds the page's cart with: the items being added by this
     # request's params (the "buy now" links land on checkout before the cart is persisted) on top
     # of the saved cart, and the same clear-cart signal a wishlist gift sets. Once an edit has
     # been saved, the params are gone and the cart alone is the whole story.
-    add_products = params_add_products(params:, user:)
+    add_products = arrival_props || params_add_products(params:, user:)
 
     Checkout::StripePaymentPresenter.new(
       cart:,

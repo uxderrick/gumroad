@@ -1443,49 +1443,59 @@ const CartItemComponent = ({
               <strong>Time:</strong> {formatCallDate(new Date(item.call_start_time), { date: { hideYear: true } })}
             </span>
           ) : null}
-          <CartItemActions>
-            {(item.product.rental && !item.product.rental.rent_only) ||
-            item.product.is_quantity_enabled ||
-            item.product.is_multiseat_license ||
-            item.product.recurrences ||
-            item.product.options.length > 0 ||
-            item.product.installment_plan ||
-            isPWYW ? (
-              <Popover open={editPopoverOpen} onOpenChange={setEditPopoverOpen}>
-                <PopoverAnchor>
-                  {/* PopoverTrigger merges all-unset into the button, which drops box-sizing to content-box. */}
-                  <PopoverTrigger asChild>
-                    <Button className={classNames("box-border", cartActionButtonClasses)}>Edit</Button>
-                  </PopoverTrigger>
-                </PopoverAnchor>
-                <PopoverContent className="max-h-[var(--radix-popover-content-available-height,80vh)] overflow-auto">
-                  <div className="flex w-96 flex-col gap-4">
-                    <ConfigurationSelector
-                      selection={selection}
-                      setSelection={(selection) => {
-                        setError(null);
-                        setSelection(selection);
-                      }}
-                      product={item.product}
-                      discount={discount.discount && discount.discount.type !== "ppp" ? discount.discount.value : null}
-                      discountForSelection={(candidateSelection) => {
-                        const candidateDiscount = discountForSelection(candidateSelection).discount;
-                        return candidateDiscount && candidateDiscount.type !== "ppp" ? candidateDiscount.value : null;
-                      }}
-                      showInstallmentPlan
-                    />
-                    {error ? <Alert variant="danger">{error}</Alert> : null}
-                    <Button color="accent" onClick={saveChanges}>
-                      Save changes
-                    </Button>
-                  </div>
-                </PopoverContent>
-              </Popover>
-            ) : null}
-            <Button className={cartActionButtonClasses} onClick={() => removeCartItem(cart, item, updateCart)}>
-              Remove
-            </Button>
-          </CartItemActions>
+          {item.upgrade ? (
+            <span>
+              {item.upgrade.code
+                ? `${item.upgrade.code} applied instead of credit. You keep both versions.`
+                : `${item.upgrade.credit} credit from ${item.upgrade.version}`}
+            </span>
+          ) : (
+            <CartItemActions>
+              {(item.product.rental && !item.product.rental.rent_only) ||
+              item.product.is_quantity_enabled ||
+              item.product.is_multiseat_license ||
+              item.product.recurrences ||
+              item.product.options.length > 0 ||
+              item.product.installment_plan ||
+              isPWYW ? (
+                <Popover open={editPopoverOpen} onOpenChange={setEditPopoverOpen}>
+                  <PopoverAnchor>
+                    {/* PopoverTrigger merges all-unset into the button, which drops box-sizing to content-box. */}
+                    <PopoverTrigger asChild>
+                      <Button className={classNames("box-border", cartActionButtonClasses)}>Edit</Button>
+                    </PopoverTrigger>
+                  </PopoverAnchor>
+                  <PopoverContent className="max-h-[var(--radix-popover-content-available-height,80vh)] overflow-auto">
+                    <div className="flex w-96 flex-col gap-4">
+                      <ConfigurationSelector
+                        selection={selection}
+                        setSelection={(selection) => {
+                          setError(null);
+                          setSelection(selection);
+                        }}
+                        product={item.product}
+                        discount={
+                          discount.discount && discount.discount.type !== "ppp" ? discount.discount.value : null
+                        }
+                        discountForSelection={(candidateSelection) => {
+                          const candidateDiscount = discountForSelection(candidateSelection).discount;
+                          return candidateDiscount && candidateDiscount.type !== "ppp" ? candidateDiscount.value : null;
+                        }}
+                        showInstallmentPlan
+                      />
+                      {error ? <Alert variant="danger">{error}</Alert> : null}
+                      <Button color="accent" onClick={saveChanges}>
+                        Save changes
+                      </Button>
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              ) : null}
+              <Button className={cartActionButtonClasses} onClick={() => removeCartItem(cart, item, updateCart)}>
+                Remove
+              </Button>
+            </CartItemActions>
+          )}
         </CartItemFooter>
       </CartItemMain>
       {/* Cap this column at half the row so a long price string (e.g.

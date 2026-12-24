@@ -228,6 +228,7 @@ const CheckoutIndexPage = () => {
   } = cast<CheckoutIndexPageProps>(usePage().props);
 
   const user = useLoggedInUser();
+  const isUpgrade = !!props.cart?.items[0]?.upgrade;
   const email = user?.email ?? props.cart?.email ?? "";
   const fullName = user?.name ?? "";
 
@@ -359,7 +360,7 @@ const CheckoutIndexPage = () => {
   const isMobile = !useIsAboveBreakpoint("sm");
   const cartProductIdsKey = cartForm.data.cart.items.map(({ product }) => product.id).join(",");
   React.useEffect(() => {
-    if (state.status.type !== "input" || cartProductIdsKey === "") return;
+    if (state.status.type !== "input" || isUpgrade || cartProductIdsKey === "") return;
     router.reload({
       data: {
         cart_product_ids: cartProductIdsKey.split(","),
@@ -368,7 +369,7 @@ const CheckoutIndexPage = () => {
       preserveUrl: true,
       only: ["recommended_products"],
     });
-  }, [state.status.type, isMobile, cartProductIdsKey]);
+  }, [state.status.type, isMobile, cartProductIdsKey, isUpgrade]);
 
   const completedOfferIds = React.useRef(new Set()).current;
   const [offers, setOffers] = React.useState<
@@ -710,7 +711,9 @@ const CheckoutIndexPage = () => {
               variants: item.option_id ? [item.option_id] : [],
               callStartTime: item.call_start_time,
               payInInstallments: item.pay_in_installments,
-              discountCode: discounted.discount?.type === "code" ? discounted.discount.code : null,
+              upgradeFrom: item.upgrade?.from,
+              discountCode:
+                item.upgrade?.code ?? (discounted.discount?.type === "code" ? discounted.discount.code : null),
               isPppDiscounted:
                 !!item.product.ppp_details &&
                 !cartForm.data.cart.rejectPppDiscount &&
@@ -778,7 +781,7 @@ const CheckoutIndexPage = () => {
       ) {
         showAlert(BUYER_CURRENCY_QUOTE_REFRESH_MESSAGE, "warning");
         dispatch({ type: "cancel" });
-        const refreshedCart = withRefreshedOfferCodes(getLatestCart(), result.offerCodes);
+        const refreshedCart = isUpgrade ? getLatestCart() : withRefreshedOfferCodes(getLatestCart(), result.offerCodes);
         cartForm.setData({ cart: refreshedCart });
         recoverFromInvalidBuyerCurrencyQuote(result.lineItems, refreshedCart);
         return;
@@ -875,10 +878,12 @@ const CheckoutIndexPage = () => {
         cart: {
           ...prev.cart,
           items: failedItems,
-          discountCodes: result.offerCodes.map((discountCode) => ({
-            ...discountCode,
-            fromUrl: prev.cart.discountCodes.find(({ code }) => code === discountCode.code)?.fromUrl ?? false,
-          })),
+          discountCodes: isUpgrade
+            ? []
+            : result.offerCodes.map((discountCode) => ({
+                ...discountCode,
+                fromUrl: prev.cart.discountCodes.find(({ code }) => code === discountCode.code)?.fromUrl ?? false,
+              })),
           rejectPppDiscount: false,
         },
       }));
@@ -930,7 +935,7 @@ const CheckoutIndexPage = () => {
                   prev.cart.items.map((item) => ({ item, result: retryable.lineItems[getCartItemUid(item)] })),
                 )
               : [],
-            ...(retryable
+            ...(retryable && !isUpgrade
               ? {
                   discountCodes: retryable.offerCodes.map((discountCode) => ({
                     ...discountCode,
@@ -1084,6 +1089,7 @@ const CheckoutIndexPage = () => {
   const [arrivalUrl, setArrivalUrl] = React.useState<string | null>(null);
   // Clean URL params after initial render to avoid stale URL references during Inertia updates
   useRunOnce(() => {
+    if (isUpgrade) return;
     const url = new URL(window.location.href);
     if ([...url.searchParams.keys()].some((key) => key !== "_gl")) setArrivalUrl(url.toString());
     const searchParams = new URLSearchParams([...url.searchParams].filter(([key]) => key === "_gl"));
@@ -1091,6 +1097,7 @@ const CheckoutIndexPage = () => {
     router.replace({ url: url.toString(), preserveState: true, preserveScroll: true });
   });
   React.useEffect(() => {
+    if (isUpgrade) return;
     rememberRestartIntents(cartForm.data.cart, sessionStorageOrNull());
     debouncedSaveCartState();
   }, [cartForm.data.cart]);

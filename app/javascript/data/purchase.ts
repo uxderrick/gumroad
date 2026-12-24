@@ -80,6 +80,7 @@ export type PurchaseLineItemPayload = {
   } | null;
   variants: VariantOptionId[];
   callStartTime: string | null;
+  upgradeFrom?: string | undefined;
   discountCode: string | null;
   recommendedBy: string | null;
   recommenderModelName: string | null;
@@ -313,6 +314,7 @@ export const createPurchasesRequestData = (
       })),
       variants: lineItem.variants,
       call_start_time: lineItem.callStartTime || "",
+      ...(lineItem.upgradeFrom ? { upgrade_from: lineItem.upgradeFrom } : {}),
       discount_code: lineItem.discountCode || "",
       was_product_recommended: lineItem.recommendedBy != null,
       recommended_by: lineItem.recommendedBy || "",

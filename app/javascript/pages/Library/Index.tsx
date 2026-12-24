@@ -57,6 +57,7 @@ export type Result = {
     native_type: ProductNativeType;
   };
   purchase: {
+    upgrades?: { name: string; price: string; url: string }[];
     id: string;
     is_archived: boolean;
     download_url: string | null;
@@ -168,6 +169,13 @@ export const Card = ({
             ) : null}
           </div>
         ) : null}
+        {purchase.upgrades?.map(({ name, price, url }) => (
+          <Button key={url} asChild className="relative z-10">
+            <a href={url}>
+              Upgrade to {name} · {price}
+            </a>
+          </Button>
+        ))}
       </ProductCardHeader>
       <ProductCardFooter>
         <div className="flex-1 p-4">
