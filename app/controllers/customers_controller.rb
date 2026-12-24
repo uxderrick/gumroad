@@ -40,7 +40,7 @@ class CustomersController < Sellers::BaseController
 
     render inertia: "Customers/Show",
            props: {
-             customer: customer_data,
+             customer: customer_data.merge(presenter.upgrade_refund_details),
              countries: Compliance::Countries.for_select.map(&:last),
              can_ping: current_seller.urls_for_ping_notification(ResourceSubscription::SALE_RESOURCE_NAME).size > 0,
              can_email: user_presenter.audience_types.include?(:customers) && policy(Installment).create?,
