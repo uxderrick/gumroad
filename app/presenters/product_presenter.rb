@@ -209,6 +209,7 @@ class ProductPresenter
         can_enable_quantity: product.can_enable_quantity?,
         should_show_sales_count: product.should_show_sales_count,
         hide_sold_out_variants: product.hide_sold_out_variants?,
+        paid_version_upgrades: product.paid_version_upgrades?,
         waitlist_enabled: product.waitlist_enabled?,
         is_epublication: product.is_epublication?,
         exclude_from_search: product.exclude_from_search?,

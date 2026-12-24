@@ -179,6 +179,7 @@ export type Product = {
   can_enable_quantity: boolean;
   should_show_sales_count: boolean;
   hide_sold_out_variants: boolean;
+  paid_version_upgrades?: boolean;
   waitlist_enabled: boolean;
   exclude_from_search: boolean;
   is_epublication: boolean;
